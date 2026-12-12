@@ -1,0 +1,9 @@
+{
+  "name": "phone-notify",
+  "label": "Phone notifications",
+  "description": "Paired phone apps send the notifications and SMS that settings ask for",
+  "version": "0.2.0",
+  "icon": "Smartphone",
+  "tab": {"hidden": true},
+  "api": "plugin_api.py"
+}

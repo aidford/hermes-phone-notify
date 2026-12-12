@@ -1,0 +1,42 @@
+name: phone-notify
+version: 0.3.0
+manifest_version: 2
+api_version: 1
+kind: standalone
+description: "Keeps notifications (and optionally SMS) from Android phones: pushed by a paired phone app over HTTPS, or read over adb, read-only. Turns them into a searchable feed and, with a parser such as bank_ua, into bank operations with monthly notes. Phones, apps, senders and parsers live in settings."
+author: "librevlad"
+license: MIT
+provides_tools: [phone_feed, phone_unread, bank_operations]
+config_schema:
+  devices:
+    type: list
+    default: []
+    label: "Phones"
+    description: "List of phones: id (the app's device id), label, profiles (who may see it), adb (optional host:port or serial for phones without the app)."
+  sources:
+    type: list
+    default: []
+    label: "Sources"
+    description: "What to keep: id, label, device (a phone id or * for any), packages (Android package names; \"*\" = any app no other source keeps, minus exclude_packages, skipping ongoing ones such as players), exclude_packages, keep_days (overrides the global one), sms_senders (regexes, empty = no SMS), parser (raw | bank_ua), notes_folder (sub-folder for monthly notes, empty = no notes)."
+  notes_dir:
+    type: str
+    default: ""
+    label: "Notes folder"
+    description: "Root folder for monthly markdown notes, e.g. ~/.hermes/personal/library/Финансы. Empty = no notes."
+  keep_days:
+    type: int
+    default: 400
+    label: "Keep items, days"
+  adb:
+    type: str
+    default: "adb"
+    label: "adb binary"
+  triage:
+    type: dict
+    default: {}
+    label: "Triage"
+    description: "run.py triage: enabled, who (name in the prompt), person (profile), source (empty = all), provider + profile (a Hermes profile's provider entry for the OpenAI-compatible endpoint; the key stays there) or api, model, headers (extra HTTP headers, e.g. a routing or privacy flag), max_items, quiet_hours like 23-7 (items wait till morning)."
+  timezone:
+    type: str
+    default: "Europe/Kyiv"
+    label: "Time zone for dates"
