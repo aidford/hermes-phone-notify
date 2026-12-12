@@ -27,7 +27,7 @@ def rec(i, pkg, title, text, flags="0x10", when=NOW):
 
 DUMP = "  Notification List:" + "".join([
     rec(1, "ua.privatbank.ap24", "Приват24", "12.50UAH 5*67 Продукти: ATB Бал. 1 234.56UAH"),
-    rec(2, "org.telegram.messenger", "Настя", "купи хлеб"),
+    rec(2, "org.telegram.messenger", "Оля", "купи хлеб"),
     rec(3, "com.spotify.music", "Song", "Artist", flags="0x62"),       # ONGOING_EVENT|FOREGROUND_SERVICE
     rec(4, "com.android.systemui", "USB", "debugging"),
     rec(5, "com.samsung.android.lool", "Care", "optimised"),
@@ -97,20 +97,97 @@ def test_bank_parser():
     assert not bank_ua.self_test()
 
 
-def test_triage(store, monkeypatch):
+def test_redact_self_test():
+    from phone_notify import redact
+    assert redact.self_test() == []
+
+
+def test_ingest_masks_codes_and_applies_rules(store):
+    s = {**S, "rules": [{"packages": ["com.anthropic.aibo"], "bucket": "log", "why": "own assistant"},
+                        {"packages": ["org.telegram.messenger"], "title": "^Aidford$", "bucket": "log"},
+                        {"packages": [r"com\.ads\..*"], "bucket": "drop"}]}
+    items = [{"package": "org.telegram.messenger", "title": "Telegram", "text": "Код входа: 48291", "posted_at": NOW},
+             {"package": "org.telegram.messenger", "title": "Aidford", "text": "свет выключат в 15:30", "posted_at": NOW},
+             {"package": "com.anthropic.aibo", "title": "Claude", "text": "готово", "posted_at": NOW},
+             {"package": "com.ads.spam", "title": "Скидки", "text": "-50%", "posted_at": NOW}]
+    assert core.ingest(s, store, "p", items) == {"stored": 3, "dropped": 1}
+    data = list(store.read("all").values())
+    assert not any("48291" in o["text"] for o in data) and any(o.get("masked") for o in data)
+    assert sorted(o.get("bucket", "") for o in data) == ["", "log", "log"]
+
+
+def test_triage_buckets(store, monkeypatch):
     from datetime import datetime
-    monkeypatch.setattr(core, "adb_shell", lambda s, d, *a, **k: DUMP)
-    s = {**S, "triage": {"enabled": True, "who": "Влада", "quiet_hours": "23-7"}}
-    core.collect(s, store)
-    asked = []
+    s = {**S, "rules": [{"packages": ["com.anthropic.aibo"], "bucket": "log"}],
+         "triage": {"enabled": True, "who": "Ивана", "quiet_hours": "23-7"}}
+    items = [{"package": "com.whatsapp", "title": "Петя", "text": "оформи заявку до пятницы", "posted_at": NOW},
+             {"package": "org.telegram.messenger", "title": "Оля", "text": "ты где?", "posted_at": NOW + 1},
+             {"package": "org.telegram.messenger", "title": "Оля", "text": "позвони срочно", "posted_at": NOW + 2},
+             {"package": "com.google.android.youtube", "title": "Канал", "text": "новое видео", "posted_at": NOW + 3},
+             {"package": "com.anthropic.aibo", "title": "Claude", "text": "готово", "posted_at": NOW + 4}]
+    core.ingest(s, store, "p", items)
     noon, night = datetime(2026, 12, 12, 12, tzinfo=core.tz(s)), datetime(2026, 12, 12, 23, 30, tzinfo=core.tz(s))
-    assert core.triage(s, store, ask=lambda p: asked.append(p) or "x", now=night) == "" and not asked
-    assert core.triage(s, store, ask=lambda p: None, now=noon) == ""          # model down: items kept
-    out = core.triage(s, store, ask=lambda p: asked.append(p) or "Telegram: Настя просит купить хлеб\nКод 123456 от банка",
-                      now=noon)
-    assert "хлеб" in asked[0] and out.splitlines()[0].startswith("Telegram") and "123456" not in out
-    assert core.triage(s, store, ask=lambda p: asked.append(p) or "-", now=noon) == "" and len(asked) == 1
+    asked, cards = [], []
+    card = lambda ti, bo, k: cards.append((ti, bo, k)) or True
+    assert core.triage(s, store, ask=lambda p: asked.append(p) or "[]", now=night, make_card=card) == "" and not asked
+    assert core.triage(s, store, ask=lambda p: None, now=noon, make_card=card) == ""          # model down: kept
+    assert core.triage(s, store, ask=lambda p: "что-то не то", now=noon, make_card=card) == ""  # unreadable: kept
+    ans = ('Вот: [{"n":0,"b":"inbox","t":"WhatsApp, Петя: оформить заявку до пятницы"},'
+           '{"n":1,"b":"now","t":"Telegram, Оля: дважды просит срочно позвонить, код 123456","s":true},'
+           '{"n":2,"b":"log","t":""}]')
+    out = core.triage(s, store, ask=lambda p: asked.append(p) or ans, now=noon, make_card=card)
+    prompt = asked[-1]
+    assert "Claude" not in prompt.split("\n\n", 1)[1] and '"count": 2' in prompt   # rule kept it out; Оля grouped
+    assert out == "Telegram, Оля: дважды просит срочно позвонить, код •••"
+    assert len(cards) == 1 and cards[0][0].startswith("WhatsApp, Петя") and "оформи заявку" in cards[0][1]
+    feed = core.feed(s, store, days=3, bucket="now")["items"]
+    assert len(feed) == 1 and feed[0]["text"] == "позвони срочно"
+    assert len(core.feed(s, store, days=3, bucket="log")["items"]) == 3                  # youtube, aibo, first Оля
+    assert core.triage(s, store, ask=lambda p: asked.append(p) or "[]", now=noon, make_card=card) == ""
+    assert len(asked) == 1                                                                # nothing new: no model call
     assert core.triage({**S, "triage": {}}, store, ask=lambda p: "x") == ""
+
+
+def test_triage_rule_added_later(store):
+    from datetime import datetime
+    s = {**S, "triage": {"enabled": True}}
+    core.ingest(s, store, "p", [{"package": "com.openai.chatgpt", "title": "Dot", "text": "готово", "posted_at": NOW}])
+    s2 = {**s, "rules": [{"packages": ["com.openai.chatgpt"], "bucket": "log", "why": "свои"}]}
+    noon, asked = datetime(2026, 12, 12, 12, tzinfo=core.tz(s)), []
+    assert core.triage(s2, store, ask=lambda p: asked.append(p) or "[]", now=noon) == "" and not asked
+    assert core.feed(s2, store, days=3, bucket="log")["items"][0]["app"] == "ChatGPT"
+
+
+def test_triage_sends_only_added_meaning(store):
+    from datetime import datetime
+    s = {**S, "rules": [{"packages": ["ua.bank"], "bucket": "now"}], "triage": {"enabled": True}}
+    core.ingest(s, store, "p", [
+        {"package": "com.google.android.gm", "title": "Google", "text": "Подозрительный вход", "posted_at": NOW},
+        {"package": "org.telegram.messenger", "title": "Оля", "text": "перезвони", "posted_at": NOW + 1},
+        {"package": "ua.bank", "title": "Банк", "text": "Списание 500 грн", "posted_at": NOW + 2}])
+    noon = datetime(2026, 12, 12, 12, tzinfo=core.tz(s))
+    ans = ('[{"n":0,"b":"now","t":"Gmail: подозрительный вход — проверить аккаунт"},'
+           '{"n":1,"b":"now","t":"Telegram, Оля: перезвонить, срок сегодня до 18:00","s":true}]')
+    out = core.triage(s, store, ask=lambda p: ans, now=noon)
+    assert out == "Telegram, Оля: перезвонить, срок сегодня до 18:00"                    # Gmail only repeats it
+    feed = core.feed(s, store, days=3, bucket="now")["items"]
+    assert len(feed) == 3                                                                  # all three still marked
+    assert core._state(store)["last_counts"]["sent"] == 1
+    assert core._parse_answer('[{"n":0,"b":"log","t":"x","s":true}]', 1) == {0: ("log", "x", False)}
+
+
+def test_triage_card_retry(store):
+    from datetime import datetime
+    s = {**S, "triage": {"enabled": True}}
+    core.ingest(s, store, "p", [{"package": "ua.novaposhtaa", "title": "Посилка", "text": "прибула", "posted_at": NOW}])
+    noon = datetime(2026, 12, 12, 12, tzinfo=core.tz(s))
+    tries = []
+    core.triage(s, store, ask=lambda p: '[{"n":0,"b":"inbox","t":"Нова пошта: забрать посылку"}]', now=noon,
+                make_card=lambda *a: tries.append(a) and False)
+    assert len(tries) == 1 and core._state(store)["inbox_queue"][0]["tries"] == 1
+    core.ingest(s, store, "p", [{"package": "x.y", "title": "Y", "text": "z", "posted_at": NOW + 5}])
+    core.triage(s, store, ask=lambda p: "[]", now=noon, make_card=lambda *a: tries.append(a) or True)
+    assert len(tries) == 2 and core._state(store)["inbox_queue"] == []
 
 
 def main():

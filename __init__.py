@@ -40,7 +40,7 @@ def _profile(args):
 def phone_feed(args: dict, **kwargs) -> str:
     try:
         return json.dumps(core.feed(_settings(), _store(), args.get("source"), _profile(args), args.get("days") or 7,
-                                    args.get("query"), args.get("limit") or 30), ensure_ascii=False)
+                                    args.get("query"), args.get("limit") or 30, args.get("bucket")), ensure_ascii=False)
     except Exception as e:
         logger.exception("phone_feed")
         return json.dumps({"error": f"phone_feed: {e}"}, ensure_ascii=False)
@@ -69,13 +69,17 @@ def phone_unread(args: dict, **kwargs) -> str:
 _PERSON = {"type": "string", "description": "Whose phones (a profile from settings, e.g. me). Empty = all."}
 PHONE_FEED = {
     "name": "phone_feed",
-    "description": ("Notifications collected from the user's Android phone(s) for the apps listed in settings: "
-                    "what an app said, when. Use for 'what did the bank / delivery / app write', 'did X notify me'."),
+    "description": ("Notifications collected from the user's Android phone(s): what an app said, when, and how the "
+                    "triage filed it (bucket now = told the user at once, inbox = a card on the inbox board, log = kept "
+                    "quietly). Use for 'what did the bank / delivery / app write', 'did X notify me', 'what came today'. "
+                    "Codes and card numbers are masked before storing, so they cannot be read back."),
     "parameters": {"type": "object", "properties": {
         "source": {"type": "string", "description": "Source id or part of its label from settings. Empty = all."},
         "query": {"type": "string", "description": "Text to look for in the title or body."},
         "days": {"type": "integer", "description": "How many days back (default 7)."},
         "limit": {"type": "integer", "description": "Max items (default 30)."},
+        "bucket": {"type": "string", "enum": ["now", "inbox", "log", "new"],
+                   "description": "Only items the triage filed so (new = not triaged yet). Empty = all."},
         "person": _PERSON}},
 }
 PHONE_UNREAD = {

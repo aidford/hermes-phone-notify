@@ -3,7 +3,8 @@
 
   run.py collect                 poll every phone once, store new items, rewrite monthly notes (prints nothing)
   run.py collect --dry           print what would be stored, store nothing
-  run.py triage                  new items -> model -> print only what needs the user (cron delivers stdout)
+  run.py triage                  new items -> rules/model -> now: printed (cron delivers stdout), inbox: card, log: kept
+  run.py mask-stored             mask codes and card numbers in items stored before 0.4.0 (once)
   run.py show [bank]             this month's operations (like /bank)
   run.py test                    parser self-test
   run.py import-legacy FILE [--source ID]  import an old ops.json once (by app, or all into ID)
@@ -90,6 +91,20 @@ def main(argv):
         out = core.triage(s, store)
         if out:
             print(out)
+        return 0
+    if cmd == "mask-stored":
+        n = 0
+        with store.lock():
+            for src in core.sources(s):
+                data, changed = store.read(src["id"]), False
+                for o in data.values():
+                    t, x, m = core.redact.item(o.get("title") or "", o.get("text") or "")
+                    if m:
+                        o.update({"title": t, "text": x, "masked": True})
+                        changed, n = True, n + 1
+                if changed:
+                    store.write(src["id"], data)
+        print(f"masked {n} item(s)")
         return 0
     if cmd == "show":
         print(pn._slash_bank(" ".join(rest)))

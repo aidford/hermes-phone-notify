@@ -4,6 +4,7 @@ A phone app (one app per device) forwards the notifications and SMS that setting
 
     GET  /devices/{device_id}/setup           which packages and SMS senders to forward
     POST /devices/{device_id}/notifications   {"items": [{package, title, text, posted_at (ms), sms_from?}]}
+    GET  /feed?bucket=now|inbox|log|new&days=&limit=   what came and how the triage filed it
 
 Both routes sit behind the dashboard's sign-in, so a native app's Bearer token is enough. An app
 paired through hermes-mobile-app-connector may also send its pairing token in the
@@ -15,7 +16,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from fastapi import APIRouter, Body, Header, HTTPException
+from fastapi import APIRouter, Body, Header, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 
 HERE = Path(__file__).resolve().parents[1]
@@ -79,3 +80,15 @@ async def notifications(device_id: str, body: dict = Body(...),
     if not isinstance(items, list):
         raise HTTPException(400, "items must be a list")
     return await run_in_threadpool(lambda: core.ingest(_settings(), _store(), device_id, items))
+
+
+@router.get("/feed")
+async def feed(bucket: str = Query(default=""), days: int = Query(default=2, ge=1, le=60),
+               limit: int = Query(default=100, ge=1, le=500), query: str = Query(default="")):
+    if bucket and bucket not in ("now", "inbox", "log", "new"):
+        raise HTTPException(400, "bucket must be now, inbox, log or new")
+    out = await run_in_threadpool(lambda: core.feed(_settings(), _store(), None, None, days, query or None, limit,
+                                                     bucket or None))
+    st = await run_in_threadpool(lambda: core._state(_store()))
+    return {**out, "triage": {"last_run": st.get("last_run"), "last_counts": st.get("last_counts") or {},
+                              "cards_waiting": len(st.get("inbox_queue") or [])}}

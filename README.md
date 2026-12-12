@@ -60,6 +60,31 @@ timezone: Europe/Kyiv
 
 `profiles` limits which people a phone's data is shown for when a tool gets `person`.
 
+### Triage and rules
+
+```yaml
+rules:                             # decided before any model, first match wins
+  - {packages: [com.anthropic.aibo, com.openai.chatgpt], bucket: log, why: own assistants}
+  - {packages: [org.telegram.messenger], title: "^MyBot$", bucket: log}
+  - {packages: ["com\\.ads\\..*"], bucket: drop}   # drop: not stored at all
+triage:
+  enabled: true
+  who: Alex                        # whose phone, for the prompt
+  quiet_hours: 23-7                # nothing is read at night; items wait for the morning
+  provider: my-provider            # an OpenAI-style provider entry in config.yaml (or profile: NAME)
+  model: fast
+  inbox_board: inbox               # Hermes kanban board for "inbox" cards
+  inbox_assignee: me               # cards get this assignee and the triage status, so no agent picks them up
+  max_cards: 5                     # cards per run
+```
+
+`run.py triage` sorts new notifications into three buckets: **now** (marked important; printed, so a cron job
+delivers it, only when the line adds something the phone notification doesn't already say, such as several messages
+in one or a deadline),
+**inbox** (a card on the kanban board, no message), **log** (kept in the feed only). Notifications from one chat are
+sent to the model as one group. The `phone_feed` tool and `GET /api/plugins/phone-notify/feed?bucket=` show each
+bucket.
+
 ## Collecting
 
 Collection is a separate step, so the agent never waits on the phone. Run it from a no-agent Hermes cron job:
@@ -86,7 +111,9 @@ returns a dict or `None`, registered in `parsers/__init__.py`.
 
 ## Privacy
 
-Data stays in `~/.hermes/plugin-data/phone-notify/` and your notes folder. `--noredact` shows full notification
+Data stays in `~/.hermes/plugin-data/phone-notify/` and your notes folder. One-time codes, passwords and card
+numbers (Luhn-checked) are masked as `•••` before anything is stored; `run.py mask-stored` masks items stored by
+an older version. `--noredact` shows full notification
 text, so only list apps you want the agent to read.
 
 ## Ready-made assistant

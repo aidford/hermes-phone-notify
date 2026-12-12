@@ -1,5 +1,5 @@
 name: phone-notify
-version: 0.3.0
+version: 0.4.0
 manifest_version: 2
 api_version: 1
 kind: standalone
@@ -31,11 +31,16 @@ config_schema:
     type: str
     default: "adb"
     label: "adb binary"
+  rules:
+    type: list
+    default: []
+    label: "Rules"
+    description: "Filed before any model, first match wins: packages (names or regexes), title, text (regexes), bucket (drop = not kept, log = kept quietly, inbox, now), why, send (a now rule's notification is also sent as a message; off by default, since the phone already shows it). Use log for your own assistants' notifications so the triage never echoes them back."
   triage:
     type: dict
     default: {}
     label: "Triage"
-    description: "run.py triage: enabled, who (name in the prompt), person (profile), source (empty = all), provider + profile (a Hermes profile's provider entry for the OpenAI-compatible endpoint; the key stays there) or api, model, headers (extra HTTP headers, e.g. a routing or privacy flag), max_items, quiet_hours like 23-7 (items wait till morning)."
+    description: "run.py triage files new items as now (printed, the cron job delivers it), inbox (a card on a kanban board) or log. Keys: enabled, who (name in the prompt), person (profile), source (empty = all), provider + profile (a Hermes profile's provider entry for the OpenAI-compatible endpoint; the key stays there) or api, model, headers (extra HTTP headers, e.g. a routing or privacy flag), max_items, quiet_hours like 23-7 (items wait till morning), inbox_board (default inbox), inbox_assignee (a person, so no agent takes the card), max_cards per run (5)."
   timezone:
     type: str
     default: "Europe/Kyiv"
