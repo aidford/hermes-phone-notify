@@ -176,6 +176,33 @@ def test_triage_sends_only_added_meaning(store):
     assert core._parse_answer('[{"n":0,"b":"log","t":"x","s":true}]', 1) == {0: ("log", "x", False)}
 
 
+def test_triage_alerts_mode_digest_and_money_dedupe(store):
+    from datetime import datetime
+    d = tempfile.mkdtemp()
+    s = {**S, "triage": {"enabled": True, "who": "Ивана", "digest_dir": d}}
+    core.ingest(s, store, "p", [
+        {"package": "ua.bank", "title": "O.Bank", "text": "Списание 1240 UAH, MAGA", "posted_at": NOW},
+        {"package": "com.wallet", "title": "Wallet", "text": "1 240 грн MAGA", "posted_at": NOW + 1},
+        {"package": "com.whatsapp", "title": "Петя", "text": "заявку до пятницы", "posted_at": NOW + 2}])
+    noon, asked = datetime(2026, 12, 12, 12, tzinfo=core.tz(s)), []
+    ans = ('[{"n":0,"b":"now","t":"O.Bank: два списания 1240 UAH подряд в MAGA","s":true},'
+           '{"n":1,"b":"now","t":"Wallet: списание 1 240 UAH в MAGA","s":true},'
+           '{"n":2,"b":"inbox","t":"WhatsApp, Петя: заявка до пятницы"}]')
+    out = core.triage(s, store, ask=lambda p: asked.append(p) or ans, now=noon, make_card=lambda *a: True)
+    assert out == "O.Bank: два списания 1240 UAH подряд в MAGA"                          # one purchase, one message
+    assert "нештатного" in asked[0] and "Обычные покупки" in asked[0]                     # default prompt: alerts only
+    note = (Path(d) / "2026-12-12.md").read_text()
+    assert note.startswith("# Уведомления 12.12.2026") and note.count("\n- ") == 3
+    assert "сделать · WhatsApp, Петя" in note and "отправлено сообщением" in note
+    core.ingest(s, store, "p", [{"package": "x.y", "title": "Y", "text": "z", "posted_at": NOW + 5}])
+    off = {**s, "triage": {**s["triage"], "send": "off"}}
+    out2 = core.triage(off, store, ask=lambda p: asked.append(p) or '[{"n":0,"b":"now","t":"Y: z","s":true}]',
+                       now=noon, make_card=lambda *a: True)
+    assert out2 == "" and "s всегда false" in asked[-1]
+    assert (Path(d) / "2026-12-12.md").read_text().count("# Уведомления") == 1              # appended, one header
+    assert "добавляет смысл" in core.TRIAGE_PROMPT.format(who="x", send_rule=core.SEND_RULES["meaning"])
+
+
 def test_triage_card_retry(store):
     from datetime import datetime
     s = {**S, "triage": {"enabled": True}}

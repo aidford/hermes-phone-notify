@@ -76,14 +76,19 @@ triage:
   inbox_board: inbox               # Hermes kanban board for "inbox" cards
   inbox_assignee: me               # cards get this assignee and the triage status, so no agent picks them up
   max_cards: 5                     # cards per run
+  send: alerts                     # alerts (default) | meaning | off: which "now" lines also go out as a message
+  digest_dir: ~/notes/Notifications  # optional: one markdown note a day with the important lines and to-dos
 ```
 
 `run.py triage` sorts new notifications into three buckets: **now** (marked important; printed, so a cron job
-delivers it, only when the line adds something the phone notification doesn't already say, such as several messages
-in one or a deadline),
+delivers it, only for what is out of the ordinary: a login or a charge you probably didn't make, a declined payment,
+an emergency. Your phone already shows every notification, so ordinary purchases and messages are never echoed;
+`send: meaning` also sends lines that add something the notification doesn't say, and two lines about the same amount,
+such as the bank and the wallet on one purchase, go as one message),
 **inbox** (a card on the kanban board, no message), **log** (kept in the feed only). Notifications from one chat are
 sent to the model as one group. The `phone_feed` tool and `GET /api/plugins/phone-notify/feed?bucket=` show each
-bucket.
+bucket. With `digest_dir`, each run adds its now and inbox lines to that day's note, so the analysis is in your notes
+rather than in your messages.
 
 ## Collecting
 
