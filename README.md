@@ -1,4 +1,10 @@
-# phone-notify — Android notifications for Hermes Agent
+# phone-notify
+
+![phone-notify](docs/phone-notify-hero.svg)
+
+Ask your assistant what your phone already knows. **phone-notify** keeps the notifications of the apps you choose, turns bank notifications into a ledger, and never taps or sends anything on the phone.
+
+<p align="center"><img src="docs/phone-notify-chat.svg" width="560" alt="/bank in Telegram"></p>
 
 Reads the notification shade (and, optionally, the SMS inbox) of your Android phones over `adb`, **read-only**,
 and gives your Hermes agent two tools:
@@ -26,7 +32,7 @@ Nothing is tapped, dismissed or sent on the phone: the plugin only runs `dumpsys
 ## Install
 
 ```bash
-cp -r phone-notify ~/.hermes/plugins/
+hermes plugins install https://github.com/aidford/hermes-phone-notify
 hermes plugins doctor phone-notify
 hermes plugins enable phone-notify      # restart the gateway afterwards
 ```
