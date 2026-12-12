@@ -93,10 +93,4 @@ text, so only list apps you want the agent to read.
 
 This plugin comes from [Aidford](https://aidford.com/?utm_source=github&utm_medium=readme&utm_campaign=phone-notify), a ready-made assistant built on Hermes Agent that connects to your computer, phone, home and tasks. If you'd rather not assemble Hermes yourself, start there. It is a private pilot for now.
 
----
-
-**По-русски.** Плагин читает уведомления (и по желанию SMS) с Android-телефона по adb, ничего на телефоне не
-нажимая. Какие приложения слушать и как разбирать — в настройках; банки Украины разбирает `bank_ua`. Сбор идёт
-кроном без модели, ассистент только читает собранное.
-
 License: MIT.
